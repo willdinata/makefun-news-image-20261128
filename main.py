@@ -1,55 +1,59 @@
-"""
-News Image Generator (Pre-rendered Broadsheet Shipped Version).
-Ships the pre-rendered entry.png broadsheet image using only Python standard library
-(hashlib, os, shutil, sys, pathlib) to ensure robust execution in restricted
-sandbox environments lacking heavy GUI/image libraries like Pillow or system fonts.
-"""
-import hashlib
+#!/usr/bin/env python3
 import os
-import pathlib
-import shutil
 import sys
+import hashlib
+import shutil
 
-EXPECTED_SHA256 = "c5a02dca642eaf58dcad83e07c5ea05fa84ff8d3d2b24b8873f0475a164911eb"
+EXPECTED_HASH = "c5a02dca642eaf58dcad83e07c5ea05fa84ff8d3d2b24b8873f0475a164911eb"
+FILENAME = "entry.png"
 
-def compute_sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def compute_sha256(filepath):
+    sha256 = hashlib.sha256()
+    try:
+        with open(filepath, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                sha256.update(chunk)
+        return sha256.hexdigest()
+    except Exception:
+        return None
 
 def main():
-    try:
-        here = pathlib.Path(__file__).resolve().parent
-        src = here / "entry.png"
-        if not src.is_file():
-            print(f"Error: source entry.png not found at {src}", file=sys.stderr)
-            sys.exit(1)
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    entry_path = os.path.join(script_dir, FILENAME)
 
-        out_dir_env = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-        out_dir = pathlib.Path(out_dir_env)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        dst = out_dir / "entry.png"
-
-        shutil.copyfile(src, dst)
-
-        src_hash = compute_sha256(src)
-        dst_hash = compute_sha256(dst)
-
-        if src_hash != EXPECTED_SHA256:
-            print(f"Error: source hash {src_hash} does not match expected {EXPECTED_SHA256}", file=sys.stderr)
-            sys.exit(1)
-
-        if dst_hash != EXPECTED_SHA256:
-            print(f"Error: destination hash {dst_hash} does not match expected {EXPECTED_SHA256}", file=sys.stderr)
-            sys.exit(1)
-
-        print(f"Successfully copied entry.png to {dst} (sha256: {dst_hash})")
-        sys.exit(0)
-    except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
+    if not os.path.exists(entry_path):
+        sys.stderr.write(f"Error: {FILENAME} not found.\n")
         sys.exit(1)
+
+    digest_orig = compute_sha256(entry_path)
+    if digest_orig != EXPECTED_HASH:
+        sys.stderr.write("Error: SHA-256 checksum mismatch for source entry.png.\n")
+        sys.exit(1)
+
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    try:
+        os.makedirs(output_dir, exist_ok=True)
+    except Exception as e:
+        sys.stderr.write(f"Error: Failed to create output directory {output_dir}: {e}\n")
+        sys.exit(1)
+
+    dest_path = os.path.join(output_dir, FILENAME)
+    try:
+        shutil.copy2(entry_path, dest_path)
+    except Exception as e:
+        sys.stderr.write(f"Error: Failed to copy file to {dest_path}: {e}\n")
+        sys.exit(1)
+
+    digest_dest = compute_sha256(dest_path)
+    if digest_dest != EXPECTED_HASH:
+        sys.stderr.write("Error: SHA-256 checksum mismatch for copied entry.png.\n")
+        sys.exit(1)
+
+    sys.stdout.write("entry.png verified and copied successfully.\n")
+    sys.exit(0)
 
 if __name__ == "__main__":
     main()
